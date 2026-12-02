@@ -205,7 +205,7 @@ services:
   #
   # Quick tunnel (no Cloudflare account): a new *.trycloudflare.com URL per start.
   tunnel-quick:
-    image: cloudflare/cloudflared:2026.10.0
+    image: cloudflare/cloudflared:2026.11.2
     restart: unless-stopped
     profiles: ["tunnel-quick"]
     command: tunnel --no-autoupdate --url http://ingestion-worker:8091
@@ -216,7 +216,7 @@ services:
   # public hostname -> http://ingestion-worker:8091, then set
   # CLOUDFLARE_TUNNEL_TOKEN and PUBLIC_WEBHOOK_BASE_URL in demo/.env.
   tunnel:
-    image: cloudflare/cloudflared:2026.10.0
+    image: cloudflare/cloudflared:2026.11.2
     restart: unless-stopped
     profiles: ["tunnel"]
     command: tunnel --no-autoupdate run
