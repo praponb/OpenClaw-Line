@@ -41,12 +41,20 @@ x-airflow: &airflow
     STRIPE_EVENTS_PATH: /opt/airflow/data/stripe_events.json
     DATABRICKS_JOB_ID: ${DATABRICKS_JOB_ID:-}
     AIRFLOW_CONN_DATABRICKS_DEFAULT: '{"conn_type": "databricks", "host": "${DATABRICKS_HOST:-}", "login": "${DATABRICKS_RUNNER_CLIENT_ID:-}", "password": "${DATABRICKS_RUNNER_CLIENT_SECRET:-}", "extra": {"service_principal_oauth": true}}'
+    GCP_LAKEHOUSE_PROJECT: ${GCP_LAKEHOUSE_PROJECT:-${GOOGLE_CLOUD_PROJECT:-moukda-lakehouse}}
+    GCP_LAKEHOUSE_REGION: ${GCP_LAKEHOUSE_REGION:-asia-southeast1}
+    GCP_LAKEHOUSE_BUCKET: ${GCP_LAKEHOUSE_BUCKET:-moukda-lakehouse-openclaw-data}
+    GCP_LAKEHOUSE_RUNNER_SA: ${GCP_LAKEHOUSE_RUNNER_SA:-}
+    GOOGLE_APPLICATION_CREDENTIALS: ${AIRFLOW_GCP_KEY_PATH:-}
+    AIRFLOW_CONN_GOOGLE_CLOUD_DEFAULT: '{"conn_type": "google_cloud_platform", "extra": {"project": "${GCP_LAKEHOUSE_PROJECT:-moukda-lakehouse}", "key_path": "${AIRFLOW_GCP_KEY_PATH:-}"}}'
   volumes:
     - ${PROD_DAGS_REPO:-../../../prod-dags}/airflow/dags:/opt/airflow/dags:ro
     - ${PROD_DAGS_REPO:-../../../prod-dags}/airflow/plugins:/opt/airflow/plugins:ro
     - ${PROD_DAGS_REPO:-../../../prod-dags}/airflow/production:/opt/airflow/config:ro
+    - ${PROD_DAGS_REPO:-../../../prod-dags}/gcp_migration/sql:/opt/airflow/gcp_migration/sql:ro
     - ${PROD_DAGS_REPO:-../../../prod-dags}/demo/fixtures:/opt/airflow/data:ro
     - ../../demo/.state/prod-airflow-auth:/opt/airflow/auth
+    - ../../demo/.state/gcp:/opt/airflow/gcp:ro
     # Task logs, shared so the API server can serve what the scheduler's tasks write.
     - logs:/opt/airflow/logs
   depends_on:

@@ -2,6 +2,7 @@ import { defineToolPlugin } from "openclaw/plugin-sdk/tool-plugin";
 import { configSchema, resolveConfig } from "./config.js";
 import { AIRFLOW_LOG_DESCRIPTION, airflowLogParams, getAirflowTaskLog } from "./tools/airflowLog.js";
 import { DATABRICKS_RUN_DESCRIPTION, databricksRunParams, getDatabricksRunError } from "./tools/databricksRun.js";
+import { GCP_JOB_RUN_DESCRIPTION, gcpJobRunParams, getGcpJobError } from "./tools/gcpJobRun.js";
 import { DOWNSTREAM_IMPACT_DESCRIPTION, downstreamImpactParams, getDownstreamImpact } from "./tools/downstreamImpact.js";
 import { GIT_DIFF_DESCRIPTION, getGitFileDiff, gitDiffParams } from "./tools/gitDiff.js";
 
@@ -36,6 +37,17 @@ export default defineToolPlugin({
       execute: (params, config, context) => {
         context.signal?.throwIfAborted();
         return getDatabricksRunError(params, resolveConfig(config));
+      },
+    }),
+    tool({
+      name: "get_gcp_job_error",
+      label: "GCP Dataproc / BigQuery job error",
+      description: GCP_JOB_RUN_DESCRIPTION,
+      parameters: gcpJobRunParams,
+      optional: true,
+      execute: (params, config, context) => {
+        context.signal?.throwIfAborted();
+        return getGcpJobError(params, resolveConfig(config));
       },
     }),
     tool({

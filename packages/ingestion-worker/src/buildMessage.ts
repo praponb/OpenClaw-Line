@@ -28,6 +28,11 @@ export function buildIncidentMessage(incident: Incident): string {
   if (r.log_filepath) lines.push(`airflow_log_filepath: ${r.log_filepath}`);
   if (r.databricks_run_id) lines.push(`databricks_run_id: ${r.databricks_run_id}`);
   if (r.databricks_run_url) lines.push(`databricks_run_url: ${r.databricks_run_url}`);
+  if (r.gcp_batch_id) lines.push(`gcp_batch_id: ${r.gcp_batch_id}`);
+  if (r.gcp_bq_job_id) lines.push(`gcp_bq_job_id: ${r.gcp_bq_job_id}`);
+  if (r.gcp_project) lines.push(`gcp_project: ${r.gcp_project}`);
+  if (r.gcp_location) lines.push(`gcp_location: ${r.gcp_location}`);
+  if (r.gcp_job_url) lines.push(`gcp_job_url: ${r.gcp_job_url}`);
   lines.push(`failed tasks downstream of the root (blast radius, do not root-cause): ${list(incident.failedDescendants)}`);
   lines.push(`upstream_failed tasks blocked by this failure: ${list(incident.upstreamFailed)}`);
   if (incident.otherFailures.length) {
@@ -50,16 +55,26 @@ export function buildIncidentMessage(incident: Incident): string {
     lines.push(`LOG EXCERPT: unavailable (${incident.logNote ?? "not fetched"}). Use get_airflow_task_log.`);
   }
 
-  const steps = r.databricks_run_id
+  const steps = r.gcp_batch_id
     ? [
-        `1. This task ran a Databricks job; the Airflow log only links to it. Call get_databricks_run_error with run_id "${r.databricks_run_id}" and root-cause the failed Databricks task.`,
-        "2. Call get_git_file_diff for the failed task's source file (repository-relative, e.g. databricks/src/<notebook>.py).",
-        "   The blast radius tables come from the UNITY CATALOG LINEAGE section of get_databricks_run_error.",
+        `1. This task ran a GCP Dataproc Serverless batch. Call get_gcp_job_error with job_type "dataproc_batch", job_id "${r.gcp_batch_id}"${r.gcp_project ? `, project_id "${r.gcp_project}"` : ""}${r.gcp_location ? `, location "${r.gcp_location}"` : ""} to read the error, driver traceback, and Dataplex lineage.`,
+        "2. Call get_git_file_diff for the failed script's repo path (e.g. gcp_migration/spark_jobs/<script>.py).",
       ]
-    : [
-        "1. If the excerpt lacks the full traceback, call get_airflow_task_log.",
-        "2. Call get_git_file_diff for the offending file(s) from the traceback (repository-relative paths).",
-      ];
+    : r.gcp_bq_job_id
+      ? [
+          `1. This task ran a GCP BigQuery job. Call get_gcp_job_error with job_type "bigquery_job", job_id "${r.gcp_bq_job_id}"${r.gcp_project ? `, project_id "${r.gcp_project}"` : ""}${r.gcp_location ? `, location "${r.gcp_location}"` : ""} to read the errorResult and Dataplex lineage.`,
+          "2. Call get_git_file_diff for the offending SQL or DAG file (e.g. gcp_migration/sql/<script>.sql or airflow/dags/gcp_daily_revenue.py).",
+        ]
+      : r.databricks_run_id
+        ? [
+            `1. This task ran a Databricks job; the Airflow log only links to it. Call get_databricks_run_error with run_id "${r.databricks_run_id}" and root-cause the failed Databricks task.`,
+            "2. Call get_git_file_diff for the failed task's source file (repository-relative, e.g. databricks/src/<notebook>.py).",
+            "   The blast radius tables come from the UNITY CATALOG LINEAGE section of get_databricks_run_error.",
+          ]
+        : [
+            "1. If the excerpt lacks the full traceback, call get_airflow_task_log.",
+            "2. Call get_git_file_diff for the offending file(s) from the traceback (repository-relative paths).",
+          ];
   lines.push(
     "",
     "SUGGESTED STEPS",

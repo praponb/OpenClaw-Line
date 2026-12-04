@@ -1,0 +1,40 @@
+# Dataplex Universal Catalog Auto Data Quality scan specification
+# Replaces ad-hoc Unity Catalog metadata governance for curated revenue tables.
+# Deploy with:
+#   gcloud dataplex datascans create data-quality silver-transactions-dq \
+#     --project=moukda-lakehouse --location=asia-southeast1 \
+#     --data-source-resource="//bigquery.googleapis.com/projects/moukda-lakehouse/datasets/silver_revenue/tables/stripe_transactions" \
+#     --data-quality-spec-file=gcp_migration/governance/dataplex_dq_scan.yaml
+
+samplingPercent: 100.0
+rules:
+  - column: event_id
+    dimension: COMPLETENESS
+    nonNullExpectation: {}
+    threshold: 1.0
+  - column: event_id
+    dimension: UNIQUENESS
+    uniquenessExpectation: {}
+    threshold: 1.0
+  - column: amount
+    dimension: COMPLETENESS
+    nonNullExpectation: {}
+    threshold: 1.0
+  - column: type
+    dimension: VALIDITY
+    setExpectation:
+      values:
+        - "charge.succeeded"
+        - "charge.refunded"
+    threshold: 1.0
+  - column: currency
+    dimension: COMPLETENESS
+    nonNullExpectation: {}
+    threshold: 1.0
+  - column: txn_date
+    dimension: COMPLETENESS
+    nonNullExpectation: {}
+    threshold: 1.0
+postScanActions:
+  bigqueryExport:
+    resultsTable: "//bigquery.googleapis.com/projects/moukda-lakehouse/datasets/gold_revenue/tables/dataplex_dq_results"

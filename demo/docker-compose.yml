@@ -30,6 +30,10 @@ x-openclaw-env: &openclaw-env
   DATABRICKS_HOST: ${DATABRICKS_HOST:-}
   DATABRICKS_CLIENT_ID: ${DATABRICKS_READER_CLIENT_ID:-}
   DATABRICKS_CLIENT_SECRET: ${DATABRICKS_READER_CLIENT_SECRET:-}
+  # get_gcp_job_error: read-only GCP metadata/logging reader (no BQ data or GCS object read).
+  GCP_LAKEHOUSE_PROJECT: ${GCP_LAKEHOUSE_PROJECT:-${GOOGLE_CLOUD_PROJECT:-}}
+  GCP_LAKEHOUSE_REGION: ${GCP_LAKEHOUSE_REGION:-asia-southeast1}
+  GCP_LAKEHOUSE_CREDENTIALS: ${GCP_LAKEHOUSE_CREDENTIALS:-}
   # get_git_file_diff: the seeded demo repo by default; set GIT_PROVIDER=github with a
   # fine-grained read-only token (Contents: read) to read the real repository.
   GIT_PROVIDER: ${GIT_PROVIDER:-local}
@@ -75,14 +79,23 @@ services:
       # OAuth client credentials. Empty values just leave that DAG unusable.
       DATABRICKS_JOB_ID: ${DATABRICKS_JOB_ID:-}
       AIRFLOW_CONN_DATABRICKS_DEFAULT: '{"conn_type": "databricks", "host": "${DATABRICKS_HOST:-}", "login": "${DATABRICKS_RUNNER_CLIENT_ID:-}", "password": "${DATABRICKS_RUNNER_CLIENT_SECRET:-}", "extra": {"service_principal_oauth": true}}'
+      # gcp_daily_revenue DAG: Dataproc Serverless + BigQuery in asia-southeast1
+      GCP_LAKEHOUSE_PROJECT: ${GCP_LAKEHOUSE_PROJECT:-${GOOGLE_CLOUD_PROJECT:-moukda-lakehouse}}
+      GCP_LAKEHOUSE_REGION: ${GCP_LAKEHOUSE_REGION:-asia-southeast1}
+      GCP_LAKEHOUSE_BUCKET: ${GCP_LAKEHOUSE_BUCKET:-moukda-lakehouse-openclaw-data}
+      GCP_LAKEHOUSE_RUNNER_SA: ${GCP_LAKEHOUSE_RUNNER_SA:-}
+      GOOGLE_APPLICATION_CREDENTIALS: ${AIRFLOW_GCP_KEY_PATH:-}
+      AIRFLOW_CONN_GOOGLE_CLOUD_DEFAULT: '{"conn_type": "google_cloud_platform", "extra": {"project": "${GCP_LAKEHOUSE_PROJECT:-moukda-lakehouse}", "key_path": "${AIRFLOW_GCP_KEY_PATH:-}"}}'
     volumes:
       # Airflow home (SQLite metadata DB, task logs, generated airflow.cfg) in a
       # named volume so run history survives container recreation.
       - airflow-home:/opt/airflow
       - ../airflow/dags:/opt/airflow/dags:ro
       - ../airflow/plugins:/opt/airflow/plugins:ro
+      - ../gcp_migration/sql:/opt/airflow/gcp_migration/sql:ro
       - ./fixtures:/opt/airflow/data:ro
       - ./.state/airflow-auth:/opt/airflow/auth
+      - ./.state/gcp:/opt/airflow/gcp:ro
     ports:
       # Loopback by default. On a server, set AIRFLOW_BIND_ADDRESS to its LAN IP
       # (and AIRFLOW_PUBLIC_URL to match) to reach the login page from the network.

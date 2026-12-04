@@ -12,6 +12,12 @@ export type FailureEvent = {
   /** Set when the failed task ran a Databricks job (DatabricksRunNowOperator XCom). */
   databricks_run_id?: string;
   databricks_run_url?: string;
+  /** Set when the failed task ran a GCP Dataproc Serverless batch or BigQuery job. */
+  gcp_batch_id?: string;
+  gcp_bq_job_id?: string;
+  gcp_project?: string;
+  gcp_location?: string;
+  gcp_job_url?: string;
   /** When the worker received the callback (ms epoch); set by the worker, not the payload. */
   receivedAt?: number;
 };

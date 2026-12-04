@@ -27,6 +27,8 @@ export const configSchema = Type.Object(
     databricksLineageCatalogs: Type.Optional(
       Type.String({ description: "Comma-separated Unity Catalog catalogs for lineage; default: the run's \"catalog\" job parameter. Env: DATABRICKS_LINEAGE_CATALOGS." }),
     ),
+    gcpProject: Type.Optional(Type.String({ description: "GCP lakehouse project ID for get_gcp_job_error. Env: GCP_LAKEHOUSE_PROJECT or GOOGLE_CLOUD_PROJECT." })),
+    gcpRegion: Type.Optional(Type.String({ description: "GCP lakehouse region (e.g. asia-southeast1). Env: GCP_LAKEHOUSE_REGION." })),
   },
   { additionalProperties: false },
 );
@@ -47,6 +49,8 @@ export type ResolvedConfig = {
   maxLogChars: number;
   /** Read-only service principal (CAN_VIEW on the job) for get_databricks_run_error. */
   databricks: { host: string; clientId: string; clientSecret: string; lineageCatalogs: string[] } | undefined;
+  /** Read-only GCP metadata/logging reader for get_gcp_job_error (Dataproc Serverless + BigQuery + Dataplex). */
+  gcp: { project: string; region: string; credentialsFile: string | undefined } | undefined;
 };
 
 /** Credentials are only ever read from the environment. */
@@ -114,6 +118,11 @@ export function resolveConfig(cfg: PluginConfig = {}, env: Env = process.env): R
     .filter((p) => p && !p.split("/").includes(".."))
     .map((p) => (p.endsWith("/") ? p : `${p}/`));
 
+  const gcpProject = cfg.gcpProject ?? envOptional(env, "GCP_LAKEHOUSE_PROJECT") ?? envOptional(env, "GOOGLE_CLOUD_PROJECT");
+  const gcpRegion = cfg.gcpRegion ?? envOptional(env, "GCP_LAKEHOUSE_REGION") ?? "asia-southeast1";
+  const gcpCreds = envOptional(env, "GCP_LAKEHOUSE_CREDENTIALS") ?? envOptional(env, "GOOGLE_APPLICATION_CREDENTIALS");
+  const gcp = gcpProject ? { project: gcpProject, region: gcpRegion, credentialsFile: gcpCreds } : undefined;
+
   return {
     airflow,
     git,
@@ -122,5 +131,6 @@ export function resolveConfig(cfg: PluginConfig = {}, env: Env = process.env): R
     lineageMapPath: cfg.lineageMapPath ?? envOptional(env, "LINEAGE_MAP_PATH"),
     maxLogChars: cfg.maxLogChars ?? envInt(env, "MAX_LOG_CHARS", 24_000),
     databricks,
+    gcp,
   };
 }

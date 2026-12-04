@@ -5,6 +5,8 @@ export { AirflowClient, AirflowError, flattenLogContent } from "./airflowClient.
 export type { AirflowApiVersion, AirflowClientOptions, DagRun, TaskDefinition, TaskInstance } from "./airflowClient.js";
 export { DatabricksClient, clearDatabricksTokenCache } from "./databricksClient.js";
 export type { DatabricksClientOptions } from "./databricksClient.js";
+export { GcpClient, clearGcpTokenCache } from "./gcpClient.js";
+export type { GcpClientOptions, GcpServiceAccountKey } from "./gcpClient.js";
 export { envBool, envInt, envOptional, envString } from "./env.js";
 export type { Env } from "./env.js";
 export { SIGNATURE_HEADER, TIMESTAMP_HEADER, sign, verifySignature } from "./signature.js";

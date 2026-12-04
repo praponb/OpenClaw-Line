@@ -59,6 +59,45 @@ def _databricks_run(context: dict[str, Any], ti: Any) -> dict[str, str]:
     return out
 
 
+def _gcp_run(context: dict[str, Any], ti: Any) -> dict[str, str]:
+    """Dataproc Serverless and BigQuery operators expose batch_id / job_id via XCom or task attrs.
+
+    Forward them so the OpenClaw investigator can fetch the GCP job error, driver traceback,
+    and Dataplex lineage via `get_gcp_job_error`.
+    """
+    task = context.get("task")
+    cls_name = type(task).__name__
+    if not (cls_name.startswith("Dataproc") or cls_name.startswith("BigQuery")):
+        return {}
+    out: dict[str, str] = {}
+    project = getattr(task, "project_id", None) or os.environ.get("GCP_LAKEHOUSE_PROJECT") or os.environ.get("GOOGLE_CLOUD_PROJECT")
+    location = getattr(task, "region", None) or getattr(task, "location", None) or os.environ.get("GCP_LAKEHOUSE_REGION")
+    if project:
+        out["gcp_project"] = str(project)
+    if location:
+        out["gcp_location"] = str(location)
+    try:
+        if cls_name.startswith("Dataproc"):
+            batch_id = (ti.xcom_pull(task_ids=ti.task_id, key="batch_id") if hasattr(ti, "xcom_pull") else None) or getattr(task, "batch_id", None)
+            if batch_id:
+                out["gcp_batch_id"] = str(batch_id)
+                if project and location:
+                    out["gcp_job_url"] = f"https://console.cloud.google.com/dataproc/batches/{location}/{batch_id}/monitoring?project={project}"
+        elif cls_name.startswith("BigQuery"):
+            job_id = None
+            if hasattr(ti, "xcom_pull"):
+                job_id = ti.xcom_pull(task_ids=ti.task_id, key="job_id") or ti.xcom_pull(task_ids=ti.task_id, key="return_value")
+            if not job_id:
+                job_id = getattr(task, "job_id", None)
+            if isinstance(job_id, str) and job_id:
+                out["gcp_bq_job_id"] = job_id
+                if project and location:
+                    out["gcp_job_url"] = f"https://console.cloud.google.com/bigquery?project={project}&j=bq:{location}:{job_id}&page=queryresults"
+    except Exception:  # noqa: BLE001 - optional enrichment only
+        log.warning("Could not read GCP job/batch id from XCom", exc_info=True)
+    return out
+
+
 def _log_filepath(ti: Any, dag_id: Any, run_id: Any) -> str | None:
     """Task log file on the Airflow worker (spec field). Airflow 3 dropped ti.log_filepath,
     so build it from the default log_filename_template under the base log folder."""
@@ -82,6 +121,7 @@ def build_payload(context: dict[str, Any]) -> dict[str, Any]:
     run_id = getattr(dag_run, "run_id", None) or context.get("run_id")
     return {
         **_databricks_run(context, ti),
+        **_gcp_run(context, ti),
         "dag_id": dag_id,
         "task_id": getattr(ti, "task_id", None),
         "run_id": run_id,

@@ -503,6 +503,11 @@ export function parseEvent(body: unknown): FailureEvent {
     // Only well-formed values reach the agent prompt.
     databricks_run_id: str("databricks_run_id", false)?.match(/^\d{1,20}$/)?.[0],
     databricks_run_url: str("databricks_run_url", false)?.match(/^https:\/\/[^\s<>"]+$/)?.[0],
+    gcp_batch_id: str("gcp_batch_id", false)?.match(/^[A-Za-z0-9._-]{1,128}$/)?.[0],
+    gcp_bq_job_id: str("gcp_bq_job_id", false)?.match(/^[A-Za-z0-9._-]{1,128}$/)?.[0],
+    gcp_project: str("gcp_project", false)?.match(/^[a-z][a-z0-9-]{4,62}$/)?.[0],
+    gcp_location: str("gcp_location", false)?.match(/^[a-z0-9-]{2,32}$/)?.[0],
+    gcp_job_url: str("gcp_job_url", false)?.match(/^https:\/\/[^\s<>"]+$/)?.[0],
   };
 }
 

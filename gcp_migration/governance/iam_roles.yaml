@@ -1,0 +1,52 @@
+# Least-Privilege GCP IAM Role Matrix for moukda-lakehouse
+# Replaces Databricks sp-airflow-runner, sp-openclaw-reader, and Unity Catalog grants.
+
+project: moukda-lakehouse
+data_region: asia-southeast1
+vertex_ai_location: eu
+
+service_accounts:
+  sa-lakehouse-runner:
+    email: sa-lakehouse-runner@moukda-lakehouse.iam.gserviceaccount.com
+    purpose: Runs Dataproc Serverless batches, BigQuery SQL transforms, Cloud Workflows, and Airflow DAG triggers.
+    project_roles:
+      - roles/dataproc.worker
+      - roles/dataproc.editor
+      - roles/bigquery.jobUser
+      - roles/bigquery.readSessionUser
+      - roles/workflows.invoker
+      - roles/logging.logWriter
+    scoped_grants:
+      gcs_bucket:
+        resource: gs://moukda-lakehouse-openclaw-data
+        roles:
+          - roles/storage.objectUser
+      bigquery_datasets:
+        resources:
+          - moukda-lakehouse:bronze_revenue
+          - moukda-lakehouse:silver_revenue
+          - moukda-lakehouse:gold_revenue
+        roles:
+          - roles/bigquery.dataEditor
+
+  sa-openclaw-gcp-reader:
+    email: sa-openclaw-gcp-reader@moukda-lakehouse.iam.gserviceaccount.com
+    purpose: Strictly read-only OpenClaw investigator tool (get_gcp_job_error). Metadata and error logs ONLY — zero table data or GCS object read access.
+    project_roles:
+      - roles/dataproc.viewer
+      - roles/bigquery.metadataViewer
+      - roles/bigquery.resourceViewer
+      - roles/dataplex.viewer
+      - roles/datalineage.viewer
+      - roles/logging.viewer
+    explicitly_excluded_roles:
+      - roles/bigquery.dataViewer
+      - roles/bigquery.dataEditor
+      - roles/storage.objectViewer
+      - roles/dataproc.editor
+
+  openclaw-vertex:
+    email: openclaw-vertex@moukda-lakehouse.iam.gserviceaccount.com
+    purpose: Vertex AI model inference for OpenClaw gateway (Gemini 3.8/3.7 Flash in EU multi-region).
+    project_roles:
+      - roles/aiplatform.user
