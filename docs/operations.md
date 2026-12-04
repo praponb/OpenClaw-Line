@@ -158,4 +158,4 @@ See [data-residency.md](data-residency.md):
 
 ## Open items
 
-- OpenClaw 2026.10.5 is available (pinned 2026.10.4 since 2026-10-21). Upgrade: bump `OPENCLAW_IMAGE` / `OPENCLAW_PLUGIN_VERSION` in `demo/openclaw.Dockerfile` and the `openclaw` devDependency, tag the running image for rollback, then check Doctor's output, Code Mode, Tool Search, tool visibility and `make eval-live`. Newer Gemini IDs not yet in OpenClaw's catalog still work (forward-compat; `gemini-3.8-flash` is not listed in 2026.10.4).
+- OpenClaw `2026.12.1` is available (pinned `2026.10.4` since 2026-10-21). Upgrade: check Node version requirement (`24.22.1+` in `.nvmrc` / `package.json` / CI) and `2026.11`–`2026.12` plugin SDK notes (our plugins already use focused subpaths `tool-plugin` and `plugin-entry`), bump `OPENCLAW_IMAGE` / `OPENCLAW_PLUGIN_VERSION` in `demo/openclaw.Dockerfile` and the `openclaw` devDependency, tag the running image for rollback, then check Doctor's output, Code Mode, Tool Search, tool visibility and `make eval-live`. Newer Gemini IDs not yet in OpenClaw's catalog still work (forward-compat; `gemini-3.8-flash` is not listed in 2026.10.4).
