@@ -9,7 +9,7 @@ import { AccessVerifier, accessToken } from "./cfAccess.js";
 import { Alerts, gatewayProblem } from "./alerts.js";
 import { DailyBackup } from "./backup.js";
 import { DASHBOARD_CSP, buildDashboardData, dashboardHtml } from "./dashboard.js";
-import { PipelineStatus } from "./pipelineStatus.js";
+import { AirflowPipelineStatus, PipelineStatus } from "./pipelineStatus.js";
 import { CostTracker } from "./costs.js";
 import { PipelineTrigger } from "./pipelineTrigger.js";
 import { ResolutionWatcher } from "./resolutionWatcher.js";
@@ -74,7 +74,13 @@ export function createWorker(cfg: WorkerConfig, dispatcher: Dispatcher, deps: Wo
   const fb = cfg.feedback;
   const store = deps.store ?? (fb ? new FeedbackStore(fb.dbPath) : undefined);
   const line = deps.line ?? (fb ? new LineClient(fb.channelAccessToken, { baseUrl: fb.lineApiBaseUrl }) : undefined);
-  const pipeline = deps.pipeline ?? (cfg.databricks ? new PipelineStatus(cfg.databricks, { now }) : undefined);
+  const pipeline =
+    deps.pipeline ??
+    (cfg.gcpPipeline && airflow
+      ? new AirflowPipelineStatus(airflow, { ...cfg.gcpPipeline, provider: "gcp" }, { now })
+      : cfg.databricks
+        ? new PipelineStatus(cfg.databricks, { now })
+        : undefined);
   const costs = new CostTracker({ line, pipeline: cfg.databricks && pipeline instanceof PipelineStatus ? pipeline : undefined, now });
   const trigger = deps.trigger ?? (cfg.pipelineTrigger ? new PipelineTrigger(cfg.pipelineTrigger, { now }) : undefined);
   const testNotifier = new TestNotifier(line, cfg.openclaw.to, { now, dailyLimit: cfg.dashboardTestDailyLimit });

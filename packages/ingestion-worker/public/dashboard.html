@@ -162,7 +162,7 @@
 
   <section class="card" id="dbx-card" style="margin-bottom:16px" hidden>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px">
-      <h2 style="margin:0">Databricks pipeline<a class="h2link" id="dbx-job" target="_blank" rel="noopener noreferrer"></a></h2>
+      <h2 style="margin:0"><span id="dbx-title">Pipeline</span><a class="h2link" id="dbx-job" target="_blank" rel="noopener noreferrer"></a></h2>
       <div class="controls" id="dbx-run" hidden>
         <select class="btn" id="dbx-fault" title="Run normally, or simulate broken upstream data to test the incident flow">
           <option value="none">Normal run</option>
@@ -170,7 +170,7 @@
           <option value="null_amounts">Test: null amounts (sends a LINE incident)</option>
           <option value="empty">Test: empty delivery (sends a LINE incident)</option>
         </select>
-        <button class="btn" id="dbx-run-btn" title="Start the Airflow DAG that runs the Databricks job">▶ Run pipeline</button>
+        <button class="btn" id="dbx-run-btn" title="Start the Airflow lakehouse DAG">▶ Run pipeline</button>
       </div>
     </div>
     <div id="dbx-toast" aria-live="polite"></div>
@@ -223,7 +223,7 @@
     </div>
   </section>
 
-  <footer>Read-only view of the ingestion worker's feedback log and the Databricks Jobs API. Times are Bangkok time (UTC+7). Report text is model output and is shown as plain text.</footer>
+  <footer>Read-only view of the ingestion worker's feedback log and lakehouse pipeline status. Times are Bangkok time (UTC+7). Report text is model output and is shown as plain text.</footer>
 </div>
 
 <script>
@@ -510,17 +510,20 @@
     var card = $("dbx-card");
     if (!p || !p.enabled) { card.hidden = true; return; }
     card.hidden = false;
+    var isGcp = p.provider === "gcp";
+    $("dbx-title").textContent = isGcp ? "GCP lakehouse pipeline" : "Databricks pipeline";
     var job = $("dbx-job");
-    job.textContent = (p.job.name || "job " + p.job.id) + " ↗"; job.href = p.job.url;
+    job.textContent = (p.job.name || "job " + p.job.id) + (p.job.url ? " ↗" : "");
+    if (p.job.url) { job.href = p.job.url; job.removeAttribute("hidden"); } else { job.removeAttribute("href"); }
     var head = clear($("dbx-latest")), flow = clear($("dbx-flow")), rows = clear($("dbx-rows"));
-    if (p.error) { head.appendChild(h("div", { class: "banner err" }, "Could not read the Databricks job: " + p.error)); }
+    if (p.error) { head.appendChild(h("div", { class: "banner err" }, "Could not read pipeline status: " + p.error)); }
     var r = p.runs[0];
-    if (!r) { if (!p.error) head.appendChild(h("div", { class: "empty" }, "No runs yet.")); rows.appendChild(h("tr", null, h("td", { colspan: 7, class: "empty" }, "No runs yet."))); return; }
+    if (!r) { if (!p.error) head.appendChild(h("div", { class: "empty" }, "No runs yet. Click ▶ Run pipeline above to trigger one.")); rows.appendChild(h("tr", null, h("td", { colspan: 7, class: "empty" }, "No runs yet."))); return; }
     head.appendChild(h("div", { class: "dbx-head" },
       dbxBadge(r.state),
       h("span", { class: "meta" }, "Latest run · started " + fmtTime(r.startedAt) + " · " + (r.endedAt ? "took " + elapsed(r.startedAt, r.endedAt) : "running for " + elapsed(r.startedAt, null).replace(" so far", "")) + (r.runDate ? " · run date " + r.runDate : "")),
       r.fault && r.fault !== "none" ? h("span", { class: "tag fault" }, "fault: " + r.fault) : null,
-      runLink(r, "Open in Databricks ↗")));
+      runLink(r, isGcp ? "Open in Airflow ↗" : "Open in Databricks ↗")));
     r.tasks.forEach(function (t) {
       var m = dbx(t.state);
       flow.appendChild(h("div", { class: "step s-" + m[1] },
@@ -543,7 +546,7 @@
   function initRunButton() {
     fetch("api/trigger-pipeline", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : { enabled: false }; }).then(function (d) {
       $("dbx-run").hidden = !d.enabled;
-      if (d.enabled) $("dbx-run-btn").title = "Start the Airflow DAG " + d.dagId + ", which runs the Databricks job";
+      if (d.enabled) $("dbx-run-btn").title = "Start the Airflow DAG " + d.dagId;
     }).catch(function () {});
   }
   $("dbx-run-btn").addEventListener("click", function () {

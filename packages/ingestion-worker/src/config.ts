@@ -64,6 +64,8 @@ export type WorkerConfig = {
   dashboardTestDailyLimit: number;
   /** Databricks job status on the dashboard (read-only service principal). Off unless all four are set. */
   databricks?: PipelineStatusConfig;
+  /** Airflow-backed GCP lakehouse DAG status on the dashboard. Takes precedence when configured. */
+  gcpPipeline?: { dagId: string; publicBaseUrl?: string };
 };
 
 type ModelPriceConfig = { input: number; output: number; cacheRead: number; cacheWrite: number };
@@ -102,6 +104,13 @@ export function loadConfig(env: Env = process.env): WorkerConfig {
     feedback: loadFeedbackConfig(env),
     dashboard: loadDashboardConfig(env),
     databricks: loadDatabricksConfig(env),
+    gcpPipeline:
+      airflowUrl && (envOptional(env, "DASHBOARD_PIPELINE_DAG") || envOptional(env, "GCP_LAKEHOUSE_PROJECT"))
+        ? {
+            dagId: envString(env, "DASHBOARD_PIPELINE_DAG", "gcp_daily_revenue"),
+            publicBaseUrl: envOptional(env, "DASHBOARD_AIRFLOW_PUBLIC_URL") ?? envOptional(env, "PROD_AIRFLOW_PUBLIC_URL") ?? envOptional(env, "AIRFLOW_PUBLIC_URL"),
+          }
+        : undefined,
     dashboardTestDailyLimit: envInt(env, "DASHBOARD_TEST_DAILY_LIMIT", 10),
     resolutionPollSeconds: envInt(env, "RESOLUTION_POLL_S", 300),
     reportRetentionDays: envInt(env, "REPORT_RETENTION_DAYS", 180),
@@ -118,7 +127,7 @@ export function loadConfig(env: Env = process.env): WorkerConfig {
             baseUrl: airflowUrl,
             username: envString(env, "AIRFLOW_TRIGGER_USERNAME", "dashboard"),
             password: envString(env, "AIRFLOW_TRIGGER_PASSWORD"),
-            dagId: envString(env, "DASHBOARD_TRIGGER_DAG", "databricks_daily_revenue"),
+            dagId: envString(env, "DASHBOARD_TRIGGER_DAG", envOptional(env, "GCP_LAKEHOUSE_PROJECT") ? "gcp_daily_revenue" : "databricks_daily_revenue"),
             dailyLimit: envInt(env, "DASHBOARD_TRIGGER_DAILY_LIMIT", 20),
           }
         : undefined,
