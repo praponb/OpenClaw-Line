@@ -158,4 +158,4 @@ See [data-residency.md](data-residency.md):
 
 ## Open items
 
-- None currently blocking. OpenClaw is on `2026.12.2` (upgraded 2026-12-04; rollback tag `openclaw-line/gateway:rollback-2026.10.4`). Note for local dev/CI: OpenClaw `2026.12.2` recommends Node `24.22.1+` (security warning on `24.16.0` for the Oct 2026 eMudhra TLS cert patch; containers already run newer `node:24`).
+- None currently blocking. OpenClaw is on `2026.12.2` (upgraded 2026-12-04; rollback tag `openclaw-line/gateway:rollback-2026.10.4`), and `.nvmrc` / CI is on Node `24.23` (`>=24.22.1`, clearing the Oct 2026 eMudhra TLS warning).
