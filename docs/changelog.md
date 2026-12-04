@@ -198,3 +198,12 @@ An outside review (Gemini) took Moonshot Kimi K3 for the primary model: the repo
 ## 2026-12-02: cloudflared 2026.11.2
 
 - `cloudflare/cloudflared` tunnel image bumped from `2026.10.0` to `2026.11.2` in `demo/docker-compose.yml` (`tunnel` and `tunnel-quick`), matching what has been running on the home server since 2026-12-02.
+
+## 2026-12-04: OpenClaw 2026.12.2
+
+- Gateway image, `@openclaw/line` plugin, and plugin SDK devDependencies moved from `2026.10.4` to `2026.12.2`. Old image kept on the server as `openclaw-line/gateway:rollback-2026.10.4`.
+- Required `2026.12` config & build updates:
+  - `demo/openclaw.Dockerfile`: `openclaw plugins install` now defaults to ClawHub, so the official LINE plugin uses `npm:@openclaw/line@${OPENCLAW_PLUGIN_VERSION} --force --accept-capabilities`.
+  - `openclaw/openclaw.json5`: removed retired `agents.defaults.heartbeat` (heartbeats moved to cron automations; `cron.enabled: false` stays off) and moved `skills.workshop` to `plugins.entries["skill-workshop"]: { enabled: false }` with `meta.migrations.skillWorkshopPlugin: true`. Verified with `openclaw config validate` (`valid: true`).
+- Post-start checks on the server: `openclaw --version` `2026.12.2 (8c9b2cb)`, `/readyz` HTTP 200, LINE channel `enabled, configured, running, connected`, `tools.codeMode: false`, `tools.toolSearch: false`, `cron.enabled: false`, `skill-workshop: disabled`, and `pipeline-investigator` + `report-capture` loaded.
+- `10:49–10:55`: `make eval-live` **30/30 passed**, no WARN (`INC-Y0G0VE`, `INC-SKRJQK`, `INC-1G2ER0`, `INC-WEH9WB`); triage 48–56 s (median 51 s, p90 55 s), `$0.06` total on `google-vertex/gemini-3.8-flash (thinking=low, fast=off)`, 0 ungrounded claims, no fallbacks or multi-minute gaps; logs saved to `demo/.state/eval-live-logs/2026-12-04-1055-*.log`; worker and gateway restored to `http://airflow-prod:8080`.
