@@ -67,8 +67,15 @@
           channel: "line",
         },
       },
+      // Skill Workshop moved from skills.workshop to a bundled plugin in 2026.12;
+      // disable it so it never runs autonomously (meta.migrations.skillWorkshopPlugin
+      // marks this entry as migrated so OpenClaw enforces it).
+      "skill-workshop": {
+        enabled: false,
+      },
     },
   },
+  meta: { migrations: { skillWorkshopPlugin: true } },
 
   // Model provider: google-vertex, bundled with OpenClaw. It reads the service-account
   // key, project and location from GOOGLE_APPLICATION_CREDENTIALS, GOOGLE_CLOUD_PROJECT
@@ -86,7 +93,6 @@
   // - Tool Search (on by default) hides schemas behind tool_search/tool_call,
   //   which costs extra calls and wrong-argument retries for 4 tools.
   tools: { codeMode: false, toolSearch: false },
-  skills: { workshop: { autonomous: { mode: "off" } } },
   // Each incident is investigated on its own evidence. Left unset,
   // rememberAcrossConversations counts as on (2026.10.2 doctor warns).
   memory: { search: { enabled: false, rememberAcrossConversations: false } },
@@ -94,7 +100,8 @@
   agents: {
     // Explicit ownership: no default agent, so inbound chat never reaches the investigator.
     ownership: "explicit",
-    defaults: { skipBootstrap: true, heartbeat: { every: "0m" } },
+    // Heartbeat cadence was retired into cron automations in 2026.12 (cron.enabled: false above).
+    defaults: { skipBootstrap: true },
     entries: {
       "pipeline-investigator": {
         name: "Pipeline Incident Investigator",
