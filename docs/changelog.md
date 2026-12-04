@@ -194,3 +194,7 @@ An outside review (Gemini) took Moonshot Kimi K3 for the primary model: the repo
 ## 2026-10-21: live-test logs are kept
 
 - `demo/with_demo_airflow.sh` saves the gateway and worker logs to `demo/.state/eval-live-logs/<date-time>-<service>.log` (mode 600) before it puts them back on production Airflow, which recreates both containers and drops their logs. Keeps the last 10 runs. A failed save doesn't stop the restore. Checked on the server with `demo/with_demo_airflow.sh true` (no model calls): both files written, worker back on `airflow-prod:8080`.
+
+## 2026-12-02: cloudflared 2026.11.2
+
+- `cloudflare/cloudflared` tunnel image bumped from `2026.10.0` to `2026.11.2` in `demo/docker-compose.yml` (`tunnel` and `tunnel-quick`), matching what has been running on the home server since 2026-12-02.
