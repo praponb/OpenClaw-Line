@@ -1,0 +1,20 @@
+{
+  "lifecycle": {
+    "rule": [
+      {
+        "action": { "type": "Delete" },
+        "condition": {
+          "age": 90,
+          "matchesPrefix": ["bronze/landing/stripe_events/"]
+        }
+      },
+      {
+        "action": { "type": "Delete" },
+        "condition": {
+          "age": 7,
+          "matchesPrefix": ["tmp/spark-bq/", "dataproc-staging/"]
+        }
+      }
+    ]
+  }
+}

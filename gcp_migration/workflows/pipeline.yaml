@@ -1,0 +1,271 @@
+# Declarative Cloud Workflows pipeline replacing Databricks `daily_revenue.job.yml`.
+# Hybrid serverless architecture (zero always-on compute):
+#   1. land_stripe_events   -> Dataproc Serverless PySpark (maxExecutors=4, ttl=900s)
+#   2. bronze_ingest        -> Dataproc Serverless PySpark (maxExecutors=4, ttl=900s)
+#   3. silver_transactions  -> BigQuery GoogleSQL (maximumBytesBilled=1GB, asia-southeast1)
+#   4. gold_daily_revenue   -> BigQuery GoogleSQL (maximumBytesBilled=1GB, asia-southeast1)
+#   5. housekeeping         -> Native 90-day GCS Object Lifecycle (ALL_DONE)
+#
+# Execution arguments (JSON):
+#   {
+#     "run_date": "2026-12-04",         # optional; defaults to Bangkok today (UTC+7)
+#     "inject_fault": "none",           # none | schema_drift | null_amounts | empty
+#     "landing_retention_days": 90
+#   }
+
+main:
+  params: [args]
+  steps:
+    - init:
+        assign:
+          - project: ${sys.get_env("GOOGLE_CLOUD_PROJECT_ID")}
+          - region: "asia-southeast1"
+          - bucket: "moukda-lakehouse-openclaw-data"
+          - runner_sa: ${"sa-lakehouse-runner@" + project + ".iam.gserviceaccount.com"}
+          - run_date: ${default(map.get(args, "run_date"), text.substring(time.format(sys.now() + 25200), 0, 10))}
+          - inject_fault: ${default(map.get(args, "inject_fault"), "none")}
+          - run_stamp: ${text.replace_all(text.replace_all(text.substring(time.format(sys.now()), 0, 19), ":", ""), "-", "")}
+          - landed_file: ${"events-" + run_date + "-" + run_stamp + ".json"}
+          - batch_suffix: ${text.to_lower(run_stamp)}
+          - pipeline_error: null
+
+    - run_pipeline:
+        try:
+          steps:
+            - submit_land_batch:
+                call: run_dataproc_batch
+                args:
+                  project: ${project}
+                  region: ${region}
+                  batch_id: ${"openclaw-land-" + batch_suffix}
+                  body:
+                    labels:
+                      project: "openclaw-line"
+                      domain: "finance"
+                      stage: "land"
+                    pysparkBatch:
+                      mainPythonFileUri: ${"gs://" + bucket + "/spark_jobs/01_land_stripe_events.py"}
+                      pythonFileUris:
+                        - ${"gs://" + bucket + "/spark_jobs/stripe_events.py"}
+                      args:
+                        - ${"--project=" + project}
+                        - ${"--bucket=" + bucket}
+                        - ${"--run-date=" + run_date}
+                        - ${"--inject-fault=" + inject_fault}
+                        - ${"--landed-file=" + landed_file}
+                    runtimeConfig:
+                      version: "2.2"
+                      properties:
+                        spark.dynamicAllocation.enabled: "true"
+                        spark.dynamicAllocation.minExecutors: "2"
+                        spark.dynamicAllocation.maxExecutors: "4"
+                        spark.executor.cores: "4"
+                        spark.executor.memory: "4g"
+                    environmentConfig:
+                      executionConfig:
+                        serviceAccount: ${runner_sa}
+                        subnetworkUri: "default"
+                        ttl: "900s"
+                result: land_batch
+
+            - submit_bronze_batch:
+                call: run_dataproc_batch
+                args:
+                  project: ${project}
+                  region: ${region}
+                  batch_id: ${"openclaw-bronze-" + batch_suffix}
+                  body:
+                    labels:
+                      project: "openclaw-line"
+                      domain: "finance"
+                      stage: "bronze"
+                    pysparkBatch:
+                      mainPythonFileUri: ${"gs://" + bucket + "/spark_jobs/02_bronze_ingest.py"}
+                      pythonFileUris:
+                        - ${"gs://" + bucket + "/spark_jobs/quality.py"}
+                        - ${"gs://" + bucket + "/spark_jobs/stripe_events.py"}
+                      args:
+                        - ${"--project=" + project}
+                        - ${"--bucket=" + bucket}
+                        - "--bronze-dataset=bronze_revenue"
+                        - ${"--run-date=" + run_date}
+                        - ${"--landed-file=" + landed_file}
+                        - ${"--temp-bucket=" + bucket}
+                    runtimeConfig:
+                      version: "2.2"
+                      properties:
+                        spark.dynamicAllocation.enabled: "true"
+                        spark.dynamicAllocation.minExecutors: "2"
+                        spark.dynamicAllocation.maxExecutors: "4"
+                        spark.executor.cores: "4"
+                        spark.executor.memory: "4g"
+                    environmentConfig:
+                      executionConfig:
+                        serviceAccount: ${runner_sa}
+                        subnetworkUri: "default"
+                        ttl: "900s"
+                result: bronze_batch
+
+            - run_silver_bq:
+                call: run_bq_script
+                args:
+                  project: ${project}
+                  location: ${region}
+                  bucket: ${bucket}
+                  sql_object: "sql/02_silver_transactions.sql"
+                  query_parameters:
+                    - name: "run_date"
+                      parameterType:
+                        type: "DATE"
+                      parameterValue:
+                        value: ${run_date}
+                    - name: "landed_file"
+                      parameterType:
+                        type: "STRING"
+                      parameterValue:
+                        value: ${landed_file}
+                result: silver_job
+
+            - run_gold_bq:
+                call: run_bq_script
+                args:
+                  project: ${project}
+                  location: ${region}
+                  bucket: ${bucket}
+                  sql_object: "sql/03_gold_daily_revenue.sql"
+                  query_parameters:
+                    - name: "run_date"
+                      parameterType:
+                        type: "DATE"
+                      parameterValue:
+                        value: ${run_date}
+                result: gold_job
+        except:
+          as: err
+          steps:
+            - capture_error:
+                assign:
+                  - pipeline_error: ${err}
+
+    - check_pipeline_error:
+        switch:
+          - condition: ${pipeline_error != null}
+            raise: ${pipeline_error}
+
+    - return_summary:
+        return:
+          status: "SUCCEEDED"
+          project: ${project}
+          region: ${region}
+          run_date: ${run_date}
+          landed_file: ${landed_file}
+          inject_fault: ${inject_fault}
+          land_batch_state: ${land_batch.state}
+          bronze_batch_state: ${bronze_batch.state}
+          silver_job_id: ${silver_job.jobReference.jobId}
+          gold_job_id: ${gold_job.jobReference.jobId}
+
+run_dataproc_batch:
+  params: [project, region, batch_id, body]
+  steps:
+    - create_batch:
+        call: http.post
+        args:
+          url: ${"https://dataproc.googleapis.com/v1/projects/" + project + "/locations/" + region + "/batches?batchId=" + batch_id}
+          auth:
+            type: OAuth2
+          body: ${body}
+        result: create_resp
+
+    - init_poll:
+        assign:
+          - batch_url: ${"https://dataproc.googleapis.com/v1/projects/" + project + "/locations/" + region + "/batches/" + batch_id}
+          - attempts: 0
+
+    - poll_batch:
+        call: http.get
+        args:
+          url: ${batch_url}
+          auth:
+            type: OAuth2
+        result: batch_resp
+
+    - evaluate_batch:
+        switch:
+          - condition: ${batch_resp.body.state == "SUCCEEDED"}
+            return: ${batch_resp.body}
+          - condition: ${batch_resp.body.state == "FAILED" or batch_resp.body.state == "CANCELLED"}
+            raise:
+              message: '${"Dataproc Serverless batch " + batch_id + " ended in " + batch_resp.body.state + ": " + default(map.get(batch_resp.body, "stateMessage"), "(no stateMessage)")}'
+              batch_id: ${batch_id}
+          - condition: ${attempts >= 60}
+            raise:
+              message: ${"Dataproc Serverless batch " + batch_id + " timed out waiting for completion"}
+              batch_id: ${batch_id}
+
+    - wait_batch:
+        call: sys.sleep
+        args:
+          seconds: 15
+
+    - bump_attempts:
+        assign:
+          - attempts: ${attempts + 1}
+        next: poll_batch
+
+run_bq_script:
+  params: [project, location, bucket, sql_object, query_parameters]
+  steps:
+    - fetch_sql:
+        call: http.get
+        args:
+          url: ${"https://storage.googleapis.com/storage/v1/b/" + bucket + "/o/" + text.url_encode(sql_object) + "?alt=media"}
+          auth:
+            type: OAuth2
+        result: sql_resp
+
+    - submit_bq_job:
+        call: googleapis.bigquery.v2.jobs.insert
+        args:
+          projectId: ${project}
+          body:
+            jobReference:
+              location: ${location}
+            configuration:
+              labels:
+                project: "openclaw-line"
+                domain: "finance"
+              query:
+                query: ${sql_resp.body}
+                useLegacySql: false
+                parameterMode: "NAMED"
+                queryParameters: ${query_parameters}
+                maximumBytesBilled: "1000000000"
+        result: job
+
+    - poll_bq_job:
+        call: googleapis.bigquery.v2.jobs.get
+        args:
+          projectId: ${project}
+          jobId: ${job.jobReference.jobId}
+          location: ${location}
+        result: job_status
+
+    - check_bq_done:
+        switch:
+          - condition: ${job_status.status.state != "DONE"}
+            steps:
+              - sleep_poll:
+                  call: sys.sleep
+                  args:
+                    seconds: 5
+              - retry_poll:
+                  next: poll_bq_job
+
+    - check_bq_error:
+        switch:
+          - condition: ${"errorResult" in job_status.status}
+            raise: ${job_status.status.errorResult}
+
+    - done_bq:
+        return: ${job_status}

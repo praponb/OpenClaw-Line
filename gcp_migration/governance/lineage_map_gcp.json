@@ -1,0 +1,15 @@
+{
+  "extract_stripe_transactions": "source.analytics.stripe.transactions",
+  "daily_revenue_pipeline.extract_stripe_transactions": "source.analytics.stripe.transactions",
+  "land_stripe_events": "source.analytics.stripe.transactions",
+  "bronze_ingest": "source.analytics.stripe.transactions",
+  "gcp_daily_revenue.land_stripe_events": "source.analytics.stripe.transactions",
+  "gcp_daily_revenue.bronze_ingest": "source.analytics.stripe.transactions",
+  "silver_transactions": "model.analytics.stg_stripe_transactions",
+  "gcp_daily_revenue.silver_transactions": "model.analytics.stg_stripe_transactions",
+  "stg_stripe_transactions": "model.analytics.stg_stripe_transactions",
+  "gold_daily_revenue": "model.analytics.fct_daily_revenue",
+  "gcp_daily_revenue.gold_daily_revenue": "model.analytics.fct_daily_revenue",
+  "fct_daily_revenue": "model.analytics.fct_daily_revenue",
+  "finance_reconciliation": "model.analytics.finance_reconciliation"
+}

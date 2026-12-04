@@ -68,6 +68,23 @@ class DatabricksRunNowOperator:
     """Stand-in: the callback only looks at the operator's class name."""
 
 
+class DataprocCreateBatchOperator:
+    """Stand-in for GCP Dataproc Serverless operator."""
+
+    def __init__(self, project_id="moukda-lakehouse", region="asia-southeast1", batch_id="openclaw-bronze-20261204"):
+        self.project_id = project_id
+        self.region = region
+        self.batch_id = batch_id
+
+
+class BigQueryInsertJobOperator:
+    """Stand-in for GCP BigQuery operator."""
+
+    def __init__(self, project_id="moukda-lakehouse", location="asia-southeast1"):
+        self.project_id = project_id
+        self.location = location
+
+
 def test_build_payload_adds_databricks_run():
     ctx = make_context()
     xcom = {"run_id": 907227724231, "run_page_url": "https://dbx.example/#job/1/run/907227724231"}
@@ -76,6 +93,29 @@ def test_build_payload_adds_databricks_run():
     payload = openclaw_callback.build_payload(ctx)
     assert payload["databricks_run_id"] == "907227724231"
     assert payload["databricks_run_url"] == xcom["run_page_url"]
+
+
+def test_build_payload_adds_dataproc_batch():
+    ctx = make_context()
+    ctx["ti"].xcom_pull = lambda task_ids, key: None
+    ctx["task"] = DataprocCreateBatchOperator()
+    payload = openclaw_callback.build_payload(ctx)
+    assert payload["gcp_batch_id"] == "openclaw-bronze-20261204"
+    assert payload["gcp_project"] == "moukda-lakehouse"
+    assert payload["gcp_location"] == "asia-southeast1"
+    assert "dataproc/batches/asia-southeast1/openclaw-bronze-20261204" in payload["gcp_job_url"]
+
+
+def test_build_payload_adds_bigquery_job():
+    ctx = make_context()
+    xcom = {"job_id": "bqjob_r123456_0001", "return_value": None}
+    ctx["ti"].xcom_pull = lambda task_ids, key: xcom.get(key)
+    ctx["task"] = BigQueryInsertJobOperator()
+    payload = openclaw_callback.build_payload(ctx)
+    assert payload["gcp_bq_job_id"] == "bqjob_r123456_0001"
+    assert payload["gcp_project"] == "moukda-lakehouse"
+    assert payload["gcp_location"] == "asia-southeast1"
+    assert "bq:asia-southeast1:bqjob_r123456_0001" in payload["gcp_job_url"]
 
 
 def test_build_payload_skips_xcom_for_other_operators():
