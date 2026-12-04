@@ -1,4 +1,4 @@
-import { DatabricksClient, sanitize } from "@openclaw-line/shared";
+import { AirflowClient, DatabricksClient, sanitize, type DagRun, type TaskDefinition, type TaskInstance } from "@openclaw-line/shared";
 
 /**
  * Databricks job status for the dashboard (GET /api/pipeline): the latest runs
@@ -33,7 +33,7 @@ export type PipelineRun = {
 
 export type PipelineData =
   | { enabled: false }
-  | { enabled: true; generatedAt: number; job: { id: string; name: string | null; url: string }; runs: PipelineRun[]; error?: string };
+  | { enabled: true; generatedAt: number; provider?: "gcp" | "databricks"; job: { id: string; name: string | null; url: string }; runs: PipelineRun[]; error?: string };
 
 type ApiTask = {
   task_key: string;
@@ -87,9 +87,9 @@ export class PipelineStatus {
       const res = await this.client.get<{ runs?: ApiRun[] }>(`/api/2.2/jobs/runs/list?job_id=${encodeURIComponent(this.cfg.jobId)}&limit=10&expand_tasks=true`);
       const runs = (res.runs ?? []).map(toRun);
       job.name = res.runs?.[0]?.run_name ?? null;
-      data = { enabled: true, generatedAt: now, job, runs };
+      data = { enabled: true, generatedAt: now, provider: "databricks", job, runs };
     } catch (err) {
-      data = { enabled: true, generatedAt: now, job, runs: [], error: sanitize((err as Error).message) };
+      data = { enabled: true, generatedAt: now, provider: "databricks", job, runs: [], error: sanitize((err as Error).message) };
     }
     this.cached = { at: now, data };
     return data;
@@ -189,5 +189,131 @@ function orderTasks(tasks: ApiTask[]): ApiTask[] {
     out.push(t);
   };
   for (const t of [...tasks].sort((a, b) => a.task_key.localeCompare(b.task_key))) visit(t, new Set());
+  return out;
+}
+
+export type AirflowPipelineConfig = { dagId: string; publicBaseUrl?: string; provider?: "gcp" | "databricks" };
+
+/**
+ * Airflow-backed pipeline status for the dashboard (GET /api/pipeline): reads the
+ * latest runs and task instances of a DAG (e.g. `gcp_daily_revenue`) via the
+ * existing read-only Airflow Viewer account.
+ */
+export class AirflowPipelineStatus {
+  private cached: { at: number; data: PipelineData } | undefined;
+
+  constructor(
+    private readonly airflow: Pick<AirflowClient, "listDagRuns" | "listTaskInstances" | "listTasks">,
+    private readonly cfg: AirflowPipelineConfig,
+    private readonly deps: { now?: () => number } = {},
+  ) {}
+
+  async get(): Promise<PipelineData> {
+    const now = (this.deps.now ?? Date.now)();
+    if (this.cached && now - this.cached.at < CACHE_MS) return this.cached.data;
+    const provider = this.cfg.provider ?? "gcp";
+    const base = this.cfg.publicBaseUrl?.replace(/\/+$/, "");
+    const jobUrl = base && /^https?:\/\//.test(base) ? `${base}/dags/${encodeURIComponent(this.cfg.dagId)}` : "";
+    const job = { id: this.cfg.dagId, name: this.cfg.dagId, url: jobUrl };
+    let data: PipelineData;
+    try {
+      const [dagRuns, taskDefs] = await Promise.all([
+        this.airflow.listDagRuns(this.cfg.dagId, 10),
+        this.airflow.listTasks(this.cfg.dagId).catch(() => [] as TaskDefinition[]),
+      ]);
+      const taskOrder = topoOrder(taskDefs);
+      const runs = await Promise.all(
+        dagRuns.map(async (r) => {
+          const tis = await this.airflow.listTaskInstances(this.cfg.dagId, r.dag_run_id).catch(() => [] as TaskInstance[]);
+          return toAirflowRun(r, tis, taskOrder, jobUrl);
+        }),
+      );
+      data = { enabled: true, generatedAt: now, provider, job, runs };
+    } catch (err) {
+      data = { enabled: true, generatedAt: now, provider, job, runs: [], error: sanitize((err as Error).message) };
+    }
+    this.cached = { at: now, data };
+    return data;
+  }
+}
+
+function mapAirflowState(state: string | null | undefined): string {
+  const s = (state ?? "").toLowerCase();
+  if (s === "success") return "SUCCESS";
+  if (s === "failed") return "FAILED";
+  if (s === "running") return "RUNNING";
+  if (s === "queued" || s === "scheduled") return "PENDING";
+  if (s === "upstream_failed") return "UPSTREAM_FAILED";
+  if (s === "skipped") return "SKIPPED";
+  if (!s || s === "none") return "WAITING";
+  return s.toUpperCase();
+}
+
+function parseIsoMs(v: string | null | undefined): number | null {
+  if (!v) return null;
+  const n = Date.parse(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function bangkokDateOf(msVal: number | null): string | null {
+  if (!msVal) return null;
+  return new Date(msVal + 7 * 3600_000).toISOString().slice(0, 10);
+}
+
+function toAirflowRun(r: DagRun, tis: TaskInstance[], taskOrder: string[], jobUrl: string): PipelineRun {
+  const startedAt = parseIsoMs(r.start_date) ?? parseIsoMs(r.run_after);
+  const endedAt = parseIsoMs(r.end_date);
+  const logicalMs = parseIsoMs(r.logical_date) ?? parseIsoMs(r.run_after) ?? startedAt;
+  const byId = new Map(tis.map((t) => [t.task_id, t]));
+  const keys = [...taskOrder, ...tis.map((t) => t.task_id).filter((id) => !taskOrder.includes(id))];
+  const tasks: PipelineTask[] = keys.map((key) => {
+    const t = byId.get(key);
+    const tStart = parseIsoMs(t?.start_date);
+    const tEnd = parseIsoMs(t?.end_date);
+    return {
+      key,
+      state: mapAirflowState(t?.state),
+      startedAt: tStart,
+      endedAt: tEnd,
+      waitSeconds: null,
+      runSeconds: tStart && tEnd ? Math.max(0, Math.round((tEnd - tStart) / 1000)) : null,
+    };
+  });
+  const faultRaw = r.conf && typeof r.conf.inject_fault === "string" ? r.conf.inject_fault : null;
+  const runUrl = jobUrl ? `${jobUrl}/runs/${encodeURIComponent(r.dag_run_id)}` : null;
+  return {
+    runId: r.dag_run_id,
+    state: mapAirflowState(r.state),
+    startedAt,
+    endedAt,
+    durationSeconds: startedAt && endedAt ? Math.max(0, Math.round((endedAt - startedAt) / 1000)) : null,
+    runDate: bangkokDateOf(logicalMs),
+    fault: faultRaw,
+    trigger: r.run_type ?? null,
+    url: runUrl,
+    tasks,
+  };
+}
+
+function topoOrder(defs: TaskDefinition[]): string[] {
+  const indeg = new Map<string, number>();
+  const down = new Map<string, string[]>();
+  for (const d of defs) {
+    indeg.set(d.task_id, indeg.get(d.task_id) ?? 0);
+    down.set(d.task_id, d.downstream_task_ids ?? []);
+    for (const c of d.downstream_task_ids ?? []) indeg.set(c, (indeg.get(c) ?? 0) + 1);
+  }
+  const queue = [...indeg.entries()].filter(([, n]) => n === 0).map(([id]) => id).sort();
+  const out: string[] = [];
+  while (queue.length) {
+    const id = queue.shift()!;
+    out.push(id);
+    for (const c of down.get(id) ?? []) {
+      const next = (indeg.get(c) ?? 1) - 1;
+      indeg.set(c, next);
+      if (next === 0) queue.push(c);
+    }
+  }
+  for (const d of defs) if (!out.includes(d.task_id)) out.push(d.task_id);
   return out;
 }

@@ -34,6 +34,10 @@ export type DagRun = {
   state: string | null;
   start_date: string | null;
   end_date: string | null;
+  logical_date?: string | null;
+  run_after?: string | null;
+  run_type?: string | null;
+  conf?: Record<string, unknown> | null;
 };
 
 export type TaskDefinition = {

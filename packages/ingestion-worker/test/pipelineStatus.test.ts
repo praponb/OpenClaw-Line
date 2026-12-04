@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearDatabricksTokenCache } from "@openclaw-line/shared";
 import { loadConfig } from "../src/config.js";
 import type { Dispatcher } from "../src/dispatcher.js";
-import { PipelineStatus } from "../src/pipelineStatus.js";
+import { AirflowPipelineStatus, PipelineStatus } from "../src/pipelineStatus.js";
 import { createWorker } from "../src/server.js";
 
 const cfg = { host: "https://dbx.example/", clientId: "app", clientSecret: "s3cret", jobId: "954973835355130" };
@@ -99,5 +99,54 @@ describe("/api/pipeline", () => {
   it("serves the pipeline status", async () => {
     const pipeline = { get: vi.fn(async () => ({ enabled: true as const, generatedAt: 1, job: { id: "1", name: "j", url: "https://dbx/jobs/1" }, runs: [] })) };
     expect(await get(createWorker(loadConfig(env), dispatcher, { log, pipeline }))).toMatchObject({ enabled: true, job: { id: "1" } });
+  });
+});
+
+describe("AirflowPipelineStatus (GCP DAG)", () => {
+  it("maps Airflow DAG runs and task instances in dependency order", async () => {
+    const airflow = {
+      listDagRuns: vi.fn(async () => [
+        {
+          dag_run_id: "manual__2026-12-04T07:00:00+00:00",
+          state: "failed",
+          start_date: "2026-12-04T07:00:00Z",
+          end_date: "2026-12-04T07:03:00Z",
+          run_type: "manual",
+          conf: { inject_fault: "schema_drift" },
+        },
+      ]),
+      listTasks: vi.fn(async () => [
+        { task_id: "gold_daily_revenue", downstream_task_ids: ["housekeeping"] },
+        { task_id: "land_stripe_events", downstream_task_ids: ["bronze_ingest"] },
+        { task_id: "bronze_ingest", downstream_task_ids: ["silver_transactions"] },
+        { task_id: "silver_transactions", downstream_task_ids: ["gold_daily_revenue"] },
+        { task_id: "housekeeping", downstream_task_ids: [] },
+      ]),
+      listTaskInstances: vi.fn(async () => [
+        { task_id: "land_stripe_events", state: "success", try_number: 1, start_date: "2026-12-04T07:00:00Z", end_date: "2026-12-04T07:01:00Z" },
+        { task_id: "bronze_ingest", state: "success", try_number: 1, start_date: "2026-12-04T07:01:00Z", end_date: "2026-12-04T07:02:00Z" },
+        { task_id: "silver_transactions", state: "failed", try_number: 1, start_date: "2026-12-04T07:02:00Z", end_date: "2026-12-04T07:02:10Z" },
+        { task_id: "gold_daily_revenue", state: "upstream_failed", try_number: 1, start_date: null, end_date: null },
+        { task_id: "housekeeping", state: "success", try_number: 1, start_date: "2026-12-04T07:02:11Z", end_date: "2026-12-04T07:02:13Z" },
+      ]),
+    };
+    const status = new AirflowPipelineStatus(airflow, { dagId: "gcp_daily_revenue", publicBaseUrl: "https://airflow-prod.praponb.com", provider: "gcp" }, { now: () => 1_796_370_000_000 });
+    const data = await status.get();
+    expect(data.enabled).toBe(true);
+    if (!data.enabled) return;
+    expect(data.provider).toBe("gcp");
+    expect(data.job).toEqual({ id: "gcp_daily_revenue", name: "gcp_daily_revenue", url: "https://airflow-prod.praponb.com/dags/gcp_daily_revenue" });
+    expect(data.runs).toHaveLength(1);
+    const run = data.runs[0]!;
+    expect(run.state).toBe("FAILED");
+    expect(run.fault).toBe("schema_drift");
+    expect(run.runDate).toBe("2026-12-04");
+    expect(run.tasks.map((t) => `${t.key}:${t.state}`)).toEqual([
+      "land_stripe_events:SUCCESS",
+      "bronze_ingest:SUCCESS",
+      "silver_transactions:FAILED",
+      "gold_daily_revenue:UPSTREAM_FAILED",
+      "housekeeping:SUCCESS",
+    ]);
   });
 });

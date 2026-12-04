@@ -29,8 +29,9 @@ x-airflow: &airflow
     AIRFLOW__CORE__LOAD_EXAMPLES: "False"
     # New DAGs stay paused until someone unpauses them in the UI.
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "True"
-    # Read-only principle: no account that can start runs except admin.
-    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin,investigator:viewer"
+    # Read-only principle: investigator is viewer-only; dashboard (user role) is only active
+    # when AIRFLOW_TRIGGER_PASSWORD is set in demo/.env (written by `make prod-airflow-state`).
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin,investigator:viewer,dashboard:user"
     AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/auth/passwords.json
     # URL your browser uses for the UI (login redirects and log links).
     AIRFLOW__API__BASE_URL: ${PROD_AIRFLOW_PUBLIC_URL:-http://localhost:8081}

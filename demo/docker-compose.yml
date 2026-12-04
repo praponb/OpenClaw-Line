@@ -153,9 +153,13 @@ services:
       DATABRICKS_JOB_ID: ${DATABRICKS_JOB_ID:-}
       DATABRICKS_CLIENT_ID: ${DATABRICKS_READER_CLIENT_ID:-}
       DATABRICKS_CLIENT_SECRET: ${DATABRICKS_READER_CLIENT_SECRET:-}
+      # Native GCP lakehouse pipeline status on the dashboard (Airflow-backed, read-only viewer).
+      GCP_LAKEHOUSE_PROJECT: ${GCP_LAKEHOUSE_PROJECT:-}
+      DASHBOARD_PIPELINE_DAG: ${DASHBOARD_PIPELINE_DAG:-}
+      DASHBOARD_AIRFLOW_PUBLIC_URL: ${PROD_AIRFLOW_PUBLIC_URL:-${AIRFLOW_PUBLIC_URL:-}}
       # Dashboard "Run pipeline" button: Airflow account "dashboard" (role user). Off when unset.
       AIRFLOW_TRIGGER_PASSWORD: ${AIRFLOW_TRIGGER_PASSWORD:-}
-      DASHBOARD_TRIGGER_DAG: ${DASHBOARD_TRIGGER_DAG:-databricks_daily_revenue}
+      DASHBOARD_TRIGGER_DAG: ${DASHBOARD_TRIGGER_DAG:-}
       # Cost tracking: model prices in USD per million tokens (unset = tokens only).
       MODEL_PRICE_INPUT_PER_MTOK: ${MODEL_PRICE_INPUT_PER_MTOK:-}
       MODEL_PRICE_OUTPUT_PER_MTOK: ${MODEL_PRICE_OUTPUT_PER_MTOK:-}

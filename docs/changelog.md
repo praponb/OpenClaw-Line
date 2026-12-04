@@ -219,3 +219,8 @@ An outside review (Gemini) took Moonshot Kimi K3 for the primary model: the repo
   - `airflow/dags/gcp_daily_revenue.py`, `demo/airflow.Dockerfile` (`apache-airflow-providers-google`), `airflow/plugins/openclaw_callback.py` (`gcp_batch_id` / `gcp_bq_job_id` XCom enrichment).
   - `packages/shared/src/gcpClient.ts` (strictly read-only SA JWT client), `packages/plugin/src/tools/{gcpJobRun,dataplexLineage}.ts` (`get_gcp_job_error` tool), `packages/ingestion-worker/src/{types,server,buildMessage}.ts`, `openclaw/openclaw.json5`, and `AGENTS.md`.
 - Live end-to-end verification on `moukda-lakehouse`: BigQuery `--dry_run` passed; Dataproc Serverless `land` + `bronze` → BigQuery `silver` + `gold` produced **213 bronze → 210 silver → 1 gold** (`2026-12-04`, `thb`, net `5,812,150`, exact parity with `expected_net_revenue`). Vertex AI EU `gemini-3.8-flash` probed and confirmed on `moukda-lakehouse`.
+
+## 2026-12-04: Dashboard GCP pipeline card & Run pipeline button
+
+- Updated the dashboard pipeline card to display native GCP lakehouse runs (`gcp_daily_revenue` via Airflow REST API) whenever `GCP_LAKEHOUSE_PROJECT` (or `DASHBOARD_PIPELINE_DAG`) is set, with fallback to the legacy Databricks card when unset.
+- Enabled **▶ Run pipeline** against production Airflow (`gcp_daily_revenue`): added `dashboard:user` to `airflow/production/docker-compose.yml` (`SIMPLE_AUTH_MANAGER_USERS`) and `Makefile` (`prod-airflow-state`), and defaulted `DASHBOARD_TRIGGER_DAG` to `gcp_daily_revenue` when `GCP_LAKEHOUSE_PROJECT` is configured.

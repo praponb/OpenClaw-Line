@@ -153,8 +153,11 @@ PROD_AIRFLOW := docker compose --env-file demo/.env -f airflow/production/docker
 prod-airflow-state:
 	@mkdir -p $(STATE)/prod-airflow-auth
 	@set -a; source demo/.env; set +a; umask 077; \
-	  printf '{"admin": "%s", "investigator": "%s"}\n' "$$PROD_AIRFLOW_ADMIN_PASSWORD" "$$AIRFLOW_VIEWER_PASSWORD" \
-	  > $(STATE)/prod-airflow-auth/passwords.json
+	  if [ -n "$$AIRFLOW_TRIGGER_PASSWORD" ]; then \
+	    printf '{"admin": "%s", "investigator": "%s", "dashboard": "%s"}\n' "$$PROD_AIRFLOW_ADMIN_PASSWORD" "$$AIRFLOW_VIEWER_PASSWORD" "$$AIRFLOW_TRIGGER_PASSWORD"; \
+	  else \
+	    printf '{"admin": "%s", "investigator": "%s"}\n' "$$PROD_AIRFLOW_ADMIN_PASSWORD" "$$AIRFLOW_VIEWER_PASSWORD"; \
+	  fi > $(STATE)/prod-airflow-auth/passwords.json
 
 prod-airflow-up: prod-airflow-state
 	$(PROD_AIRFLOW) up -d --build
