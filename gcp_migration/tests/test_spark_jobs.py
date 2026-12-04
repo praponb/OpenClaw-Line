@@ -15,11 +15,6 @@ SPARK_JOBS_DIR = Path(__file__).resolve().parents[1] / "spark_jobs"
 if str(SPARK_JOBS_DIR) not in sys.path:
     sys.path.insert(0, str(SPARK_JOBS_DIR))
 
-from quality import EXPECTED_FIELDS, null_field_message, schema_drift_message, unexpected_fields  # noqa: E402
-from secrets import get_secret  # noqa: E402
-from stripe_events import apply_fault, expected_net_revenue, generate_events, to_json_lines  # noqa: E402
-
-
 def _load_module(name: str, filename: str):
     spec = importlib.util.spec_from_file_location(name, SPARK_JOBS_DIR / filename)
     assert spec and spec.loader
@@ -27,6 +22,19 @@ def _load_module(name: str, filename: str):
     spec.loader.exec_module(mod)
     return mod
 
+
+quality_mod = _load_module("gcp_quality", "quality.py")
+secrets_mod = _load_module("gcp_secrets", "secrets.py")
+stripe_events_mod = _load_module("gcp_stripe_events", "stripe_events.py")
+EXPECTED_FIELDS = quality_mod.EXPECTED_FIELDS
+null_field_message = quality_mod.null_field_message
+schema_drift_message = quality_mod.schema_drift_message
+unexpected_fields = quality_mod.unexpected_fields
+get_secret = secrets_mod.get_secret
+apply_fault = stripe_events_mod.apply_fault
+expected_net_revenue = stripe_events_mod.expected_net_revenue
+generate_events = stripe_events_mod.generate_events
+to_json_lines = stripe_events_mod.to_json_lines
 
 land_mod = _load_module("land_stripe_events", "01_land_stripe_events.py")
 housekeeping_mod = _load_module("housekeeping_gcp", "05_housekeeping.py")
