@@ -52,7 +52,7 @@ Docs: [operations runbook](docs/operations.md) (deploy, settings, identities, sc
 
 ## Develop
 
-Requires Node ≥ 24.16 (OpenClaw's minimum) and Python 3.10+.
+Requires Node ≥ 24.22.1 (OpenClaw's recommended 24.x security baseline) and Python 3.10+.
 
 ```bash
 make install            # npm workspaces (includes the openclaw CLI as a dev dependency)
