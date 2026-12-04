@@ -12,27 +12,31 @@ WORKFLOW_FILE = MIGRATION_DIR / "workflows" / "pipeline.yaml"
 LIFECYCLE_FILE = MIGRATION_DIR / "governance" / "gcs_lifecycle.json"
 
 
+def _sql_code(path: Path) -> str:
+    return "\n".join(line for line in path.read_text(encoding="utf-8").splitlines() if not line.strip().startswith("--"))
+
+
 def test_ddl_creates_partitioned_and_clustered_bigquery_tables():
-    ddl = (SQL_DIR / "01_ddl_tables.sql").read_text(encoding="utf-8")
+    ddl = _sql_code(SQL_DIR / "01_ddl_tables.sql")
     for dataset in ("bronze_revenue", "silver_revenue", "gold_revenue"):
         assert f"`moukda-lakehouse.{dataset}`" in ddl
     assert "location = 'asia-southeast1'" in ddl
     assert ddl.count("PARTITION BY") >= 3
     assert ddl.count("CLUSTER BY") >= 3
-    assert "lakehouse." not in ddl
+    assert not re.search(r"(?<![a-z0-9-])lakehouse\.", ddl)
     assert "VACUUM" not in ddl
 
 
 def test_silver_and_gold_sql_enforce_quality_gates_and_transactions():
-    silver = (SQL_DIR / "02_silver_transactions.sql").read_text(encoding="utf-8")
-    gold = (SQL_DIR / "03_gold_daily_revenue.sql").read_text(encoding="utf-8")
+    silver = _sql_code(SQL_DIR / "02_silver_transactions.sql")
+    gold = _sql_code(SQL_DIR / "03_gold_daily_revenue.sql")
 
     for sql in (silver, gold):
         assert "BEGIN TRANSACTION;" in sql
         assert "COMMIT TRANSACTION;" in sql
         assert "RAISE USING MESSAGE" in sql
         assert "replaceWhere" not in sql
-        assert "lakehouse." not in sql
+        assert not re.search(r"(?<![a-z0-9-])lakehouse\.", sql)
 
     # Silver must inspect only JSON_KEYS on _rescued_data (never emit raw values)
     assert "JSON_KEYS(" in silver

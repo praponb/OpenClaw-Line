@@ -52,7 +52,7 @@ def cleanup_landing(
 
     action = "would remove" if dry_run else "removed"
     print(f"Landing housekeeping: {action} {len(removed)} blob(s) older than {cutoff} ({retention_days} days)")
-    print("BigQuery tables (bronze_revenue, silver_revenue, gold_revenue): compaction & 7-day Time Travel managed natively (no VACUUM needed).")
+    print("BigQuery tables (bronze_revenue, silver_revenue, gold_revenue): compaction & 7-day Time Travel managed natively.")
     return removed
 
 

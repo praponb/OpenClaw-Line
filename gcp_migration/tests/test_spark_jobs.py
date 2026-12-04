@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import sys
 from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock
-
-import pytest
 
 SPARK_JOBS_DIR = Path(__file__).resolve().parents[1] / "spark_jobs"
 if str(SPARK_JOBS_DIR) not in sys.path:
@@ -43,13 +42,18 @@ housekeeping_mod = _load_module("housekeeping_gcp", "05_housekeeping.py")
 def test_zero_databricks_apis_in_migrated_spark_jobs():
     forbidden = ("dbutils", "DATABRICKS_", "cloudFiles", "replaceWhere", "display(", "VACUUM ")
     for py_file in sorted(SPARK_JOBS_DIR.glob("*.py")):
-        source = py_file.read_text(encoding="utf-8")
-        # Ignore comments/docstrings explaining what was replaced; check executable code lines.
-        code_lines = [
-            line for line in source.splitlines()
-            if line.strip() and not line.strip().startswith("#") and not line.strip().startswith('"') and not line.strip().startswith("-")
-        ]
-        code_only = "\n".join(code_lines)
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        # Strip module/function/class docstrings so explanatory comments don't trigger false positives.
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if (
+                    node.body
+                    and isinstance(node.body[0], ast.Expr)
+                    and isinstance(node.body[0].value, ast.Constant)
+                    and isinstance(node.body[0].value.value, str)
+                ):
+                    node.body = node.body[1:]
+        code_only = ast.unparse(tree)
         for token in forbidden:
             assert token not in code_only, f"Found forbidden Databricks API {token!r} in {py_file.name}"
 
